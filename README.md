@@ -116,8 +116,38 @@ Important options:
 - `depth.interval`: run Depth Anything every N frames; propagated frames use optical-flow warping.
 - `flow.backend`: `auto`, `dis`, `farneback`, or `vpi`.
 - `pointcloud.point_step`: pixel sampling stride for pseudo-3D points.
+- `pointcloud.max_render_points`: cap the number of pseudo-3D points drawn in the 2x2 panel.
 - `visualization.history_length`: number of frames in the speed plot.
+- `visualization.panel_width` / `visualization.panel_height`: fixed per-panel output size for the 2x2 view. The visual layout stays the same, but MP4 size and CPU cost stay bounded.
 - `output.save_ply`: save sampled PLY point clouds.
+
+## Realtime-Friendly 2x2 Output
+
+The 2x2 visualization layout is preserved for desktop, offline, and RTSP use:
+
+- top-left: source frame with sparse optical-flow arrows
+- top-right: relative depth
+- bottom-left: 2D speed heatmap
+- bottom-right: pseudo-3D view
+- bottom strip: median and p90 speed history
+
+For realtime use, keep the same output form but cap the processing and panel sizes:
+
+```bash
+python -m src.main \
+  --input "rtsp://username:password@camera-ip/Streaming/Channels/101" \
+  --flow-backend auto \
+  --width 640 \
+  --panel-width 640 \
+  --depth-interval 6 \
+  --point-step 8 \
+  --max-cloud-points 20000 \
+  --no-save-ply \
+  --no-display \
+  --output-dir outputs/rtsp_live
+```
+
+`--width` controls the processing resolution. `--panel-width` controls each sub-panel in `visualization_4panel.mp4`. If `--panel-height` is omitted, aspect ratio is preserved. This keeps the final four-panel MP4 readable without letting it grow to very large frame sizes.
 
 ## Common Problems
 
@@ -160,6 +190,9 @@ No Open3D:
 - Increase `--depth-interval` from `3` to `5` or `8`.
 - Use `--width 640` or lower on Jetson when CUDA memory is tight.
 - Increase `--point-step` to reduce point-cloud rendering cost.
+- Keep `--panel-width 640` for the four-panel MP4; the layout stays the same while encoding remains manageable.
+- Keep `--no-save-ply` for live RTSP unless point-cloud files are specifically needed.
+- Lower `--max-cloud-points` if the pseudo-3D panel becomes the bottleneck.
 - Use `--no-display` on headless systems.
 - Prefer `--flow-backend dis` on desktop if VPI is unavailable.
 

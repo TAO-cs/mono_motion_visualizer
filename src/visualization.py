@@ -60,11 +60,50 @@ def overlay_speed_heatmap(frame: np.ndarray, speed: np.ndarray, vmax: float) -> 
     return cv2.addWeighted(frame, 0.55, heat, 0.45, 0)
 
 
+def resolve_panel_size(
+    processing_width: int,
+    processing_height: int,
+    panel_width: int | None = 640,
+    panel_height: int | None = None,
+) -> tuple[int, int]:
+    if panel_width is None and panel_height is None:
+        return processing_width, processing_height
+    if panel_width is None:
+        scale = panel_height / processing_height
+        panel_width = int(round(processing_width * scale))
+    if panel_height is None:
+        scale = panel_width / processing_width
+        panel_height = int(round(processing_height * scale))
+    return max(2, int(panel_width) // 2 * 2), max(2, int(panel_height) // 2 * 2)
+
+
+def limit_points_for_render(
+    points: np.ndarray,
+    colors: np.ndarray,
+    max_points: int | None,
+) -> tuple[np.ndarray, np.ndarray]:
+    if max_points is None or max_points <= 0 or points.shape[0] <= max_points:
+        return points, colors
+    indices = np.linspace(0, points.shape[0] - 1, max_points).astype(np.int64)
+    return points[indices], colors[indices]
+
+
+def _resize_flow(flow: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    cv2 = _cv2()
+    width, height = size
+    src_h, src_w = flow.shape[:2]
+    resized = cv2.resize(flow, (width, height), interpolation=cv2.INTER_LINEAR).astype(np.float32)
+    resized[..., 0] *= width / max(src_w, 1)
+    resized[..., 1] *= height / max(src_h, 1)
+    return resized
+
+
 def render_25d_pointcloud(
     points: np.ndarray,
     colors: np.ndarray,
     size: tuple[int, int],
     frame_index: int,
+    max_points: int | None = 20000,
 ) -> np.ndarray:
     cv2 = _cv2()
     width, height = size
@@ -74,6 +113,7 @@ def render_25d_pointcloud(
         put_text(canvas, ["Pseudo 3D", "No valid points", "Relative, non-metric"], (12, 24))
         return canvas
 
+    points, colors = limit_points_for_render(points, colors, max_points)
     pts = points.astype(np.float32).copy()
     pts[:, 1] *= -1.0
     angle_y = np.deg2rad(20.0 + np.sin(frame_index * 0.03) * 5.0)
@@ -100,8 +140,7 @@ def render_25d_pointcloud(
     y = (rot[:, 1] * scale + height * 0.52).astype(np.int32)
     valid = (x >= 0) & (x < width) & (y >= 0) & (y < height)
     bgr = (np.clip(cols[valid][:, ::-1], 0, 1) * 255).astype(np.uint8)
-    for px, py, color in zip(x[valid], y[valid], bgr):
-        cv2.circle(canvas, (int(px), int(py)), 1, (int(color[0]), int(color[1]), int(color[2])), -1, cv2.LINE_AA)
+    canvas[y[valid], x[valid]] = bgr
     put_text(canvas, ["Pseudo 3D", "Relative, non-metric", f"points: {len(rot)}"], (12, 24))
     return canvas
 
@@ -147,10 +186,19 @@ def compose_4panel(
     arrow_step: int,
     history_median: deque[float],
     history_p90: deque[float],
+    panel_size: tuple[int, int] | None = None,
 ) -> np.ndarray:
     cv2 = _cv2()
     h, w = frame.shape[:2]
-    tl = draw_flow_arrows(frame, flow, arrow_step)
+    if panel_size is None:
+        panel_size = (w, h)
+    panel_w, panel_h = panel_size
+    frame_panel = cv2.resize(frame, (panel_w, panel_h), interpolation=cv2.INTER_AREA)
+    flow_panel = _resize_flow(flow, (panel_w, panel_h))
+    depth_panel = cv2.resize(depth_norm, (panel_w, panel_h), interpolation=cv2.INTER_AREA)
+    speed_panel = cv2.resize(speed, (panel_w, panel_h), interpolation=cv2.INTER_AREA)
+
+    tl = draw_flow_arrows(frame_panel, flow_panel, arrow_step)
     put_text(
         tl,
         [
@@ -164,14 +212,14 @@ def compose_4panel(
             f"valid: {motion_stats.valid_vector_ratio:.2%}",
         ],
     )
-    tr = colorize_depth(depth_norm)
+    tr = colorize_depth(depth_panel)
     put_text(tr, ["Relative depth", "Non-metric"], (12, 24))
 
     vmax = max(float(motion_stats.p95_speed), 1.0)
-    bl = overlay_speed_heatmap(frame, speed, vmax)
+    bl = overlay_speed_heatmap(frame_panel, speed_panel, vmax)
     put_text(bl, ["2D speed", "pixel/frame", f"Relative 3D: {relative_stats.median_relative_speed:.3f}", "normalized unit/frame"], (12, 24))
 
-    br = cv2.resize(cloud_view, (w, h), interpolation=cv2.INTER_AREA)
+    br = cv2.resize(cloud_view, (panel_w, panel_h), interpolation=cv2.INTER_AREA)
     top = np.hstack([tl, tr])
     bottom = np.hstack([bl, br])
     grid = np.vstack([top, bottom])

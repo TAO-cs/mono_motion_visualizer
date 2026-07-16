@@ -31,12 +31,15 @@ pointcloud:
   depth_far: 5.0
   color_mode: rgb
   save_interval: 30
+  max_render_points: 20000
 
 visualization:
   arrow_step: 24
   history_length: 300
   show_window: true
   open3d: false
+  panel_width: 640
+  panel_height: null
 
 output:
   save_ply: false

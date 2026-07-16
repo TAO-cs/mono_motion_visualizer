@@ -18,7 +18,7 @@ from .motion3d import Motion2DStats, Relative3DMotionStats, compute_2d_motion_st
 from .pointcloud import CameraModel, build_point_cloud
 from .utils import RollingFPS, import_optional, make_run_id, resolve_processing_size, setup_logging
 from .video_source import VideoSource, resize_frame
-from .visualization import Open3DViewer, colorize_depth, colorize_speed, compose_4panel, render_25d_pointcloud
+from .visualization import Open3DViewer, colorize_depth, colorize_speed, compose_4panel, render_25d_pointcloud, resolve_panel_size
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -35,6 +35,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--roi")
     parser.add_argument("--point-step", type=int)
     parser.add_argument("--arrow-step", type=int)
+    parser.add_argument("--panel-width", type=int)
+    parser.add_argument("--panel-height", type=int)
+    parser.add_argument("--max-cloud-points", type=int)
     parser.add_argument("--focal-scale", type=float)
     parser.add_argument("--invert-depth", action="store_true")
     parser.add_argument("--display", action="store_true")
@@ -70,6 +73,12 @@ def apply_args(config: AppConfig, args: argparse.Namespace) -> AppConfig:
         config.pointcloud.point_step = max(1, args.point_step)
     if args.arrow_step is not None:
         config.visualization.arrow_step = max(1, args.arrow_step)
+    if args.panel_width is not None:
+        config.visualization.panel_width = max(2, args.panel_width)
+    if args.panel_height is not None:
+        config.visualization.panel_height = max(2, args.panel_height)
+    if args.max_cloud_points is not None:
+        config.pointcloud.max_render_points = max(0, args.max_cloud_points)
     if args.focal_scale is not None:
         config.pointcloud.focal_scale = args.focal_scale
     if args.invert_depth:
@@ -169,7 +178,16 @@ def run(config: AppConfig) -> int:
         if not ok or first is None:
             raise RuntimeError(f"Could not read first frame from source: {config.input.source}")
         proc_w, proc_h = resolve_processing_size(first.shape[1], first.shape[0], config.input.width, config.input.height)
-        logger.info("Input frame size: %dx%d; processing size: %dx%d", first.shape[1], first.shape[0], proc_w, proc_h)
+        panel_size = resolve_panel_size(proc_w, proc_h, config.visualization.panel_width, config.visualization.panel_height)
+        logger.info(
+            "Input frame size: %dx%d; processing size: %dx%d; panel size: %dx%d",
+            first.shape[1],
+            first.shape[0],
+            proc_w,
+            proc_h,
+            panel_size[0],
+            panel_size[1],
+        )
         fps = source.fps
         camera = CameraModel.from_size(proc_w, proc_h, config.pointcloud.focal_scale)
         roi_mask = parse_roi(config.roi, proc_w, proc_h)
@@ -249,7 +267,13 @@ def run(config: AppConfig) -> int:
                 depth_near=config.pointcloud.depth_near,
                 depth_far=config.pointcloud.depth_far,
             )
-            cloud_view = render_25d_pointcloud(points, colors, (proc_w, proc_h), frame_index)
+            cloud_view = render_25d_pointcloud(
+                points,
+                colors,
+                panel_size,
+                frame_index,
+                max_points=config.pointcloud.max_render_points,
+            )
             if open3d_viewer is not None and not open3d_viewer.update(points, colors):
                 logger.info("Open3D window requested stop.")
                 stop_flag.stop = True
@@ -269,6 +293,7 @@ def run(config: AppConfig) -> int:
                 config.visualization.arrow_step,
                 history_median,
                 history_p90,
+                panel_size=panel_size,
             )
             depth_video_frame = colorize_depth(np.clip(stable_depth, 0.0, 1.0))
             speed_video_frame = colorize_speed(speed, max(motion_stats.p95_speed, 1.0))

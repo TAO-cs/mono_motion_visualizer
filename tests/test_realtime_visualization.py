@@ -1,0 +1,34 @@
+from __future__ import annotations
+
+import numpy as np
+
+from src.config import AppConfig
+from src.visualization import limit_points_for_render, resolve_panel_size
+
+
+def test_visualization_config_defaults_keep_layout_but_cap_panel_width() -> None:
+    cfg = AppConfig()
+
+    assert cfg.visualization.panel_width == 640
+    assert cfg.visualization.panel_height is None
+    assert cfg.pointcloud.max_render_points == 20000
+
+
+def test_resolve_panel_size_preserves_aspect_when_only_width_is_set() -> None:
+    assert resolve_panel_size(1280, 720, panel_width=640, panel_height=None) == (640, 360)
+
+
+def test_resolve_panel_size_uses_processing_size_when_no_panel_cap_is_set() -> None:
+    assert resolve_panel_size(1280, 720, panel_width=None, panel_height=None) == (1280, 720)
+
+
+def test_limit_points_for_render_keeps_matching_points_and_colors() -> None:
+    points = np.arange(30, dtype=np.float32).reshape(10, 3)
+    colors = np.arange(30, dtype=np.float32).reshape(10, 3) / 30.0
+
+    limited_points, limited_colors = limit_points_for_render(points, colors, max_points=4)
+
+    assert limited_points.shape == (4, 3)
+    assert limited_colors.shape == (4, 3)
+    assert np.array_equal(limited_points[0], points[0])
+    assert np.array_equal(limited_colors[-1], colors[9])

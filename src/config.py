@@ -47,6 +47,7 @@ class PointCloudConfig:
     depth_far: float = 5.0
     color_mode: str = "rgb"
     save_interval: int = 30
+    max_render_points: int = 20000
 
 
 @dataclass
@@ -55,6 +56,8 @@ class VisualizationConfig:
     history_length: int = 300
     show_window: bool = True
     open3d: bool = False
+    panel_width: int | None = 640
+    panel_height: int | None = None
 
 
 @dataclass
