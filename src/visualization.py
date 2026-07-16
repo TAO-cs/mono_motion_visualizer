@@ -88,6 +88,33 @@ def limit_points_for_render(
     return points[indices], colors[indices]
 
 
+def project_25d_points(
+    points: np.ndarray,
+    size: tuple[int, int],
+    frame_index: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    width, height = size
+    pts = points.astype(np.float32, copy=True)
+    angle_y = np.deg2rad(20.0 + np.sin(frame_index * 0.03) * 5.0)
+    angle_x = np.deg2rad(-18.0)
+    ry = np.array(
+        [[np.cos(angle_y), 0, np.sin(angle_y)], [0, 1, 0], [-np.sin(angle_y), 0, np.cos(angle_y)]],
+        dtype=np.float32,
+    )
+    rx = np.array(
+        [[1, 0, 0], [0, np.cos(angle_x), -np.sin(angle_x)], [0, np.sin(angle_x), np.cos(angle_x)]],
+        dtype=np.float32,
+    )
+    rot = pts @ ry.T @ rx.T
+    finite = np.isfinite(rot).all(axis=1)
+    scale = min(width, height) * 0.36
+    xy = np.empty((rot.shape[0], 2), dtype=np.int32)
+    safe_rot = np.nan_to_num(rot, nan=0.0, posinf=0.0, neginf=0.0)
+    xy[:, 0] = (safe_rot[:, 0] * scale + width * 0.5).astype(np.int32)
+    xy[:, 1] = (safe_rot[:, 1] * scale + height * 0.52).astype(np.int32)
+    return xy, finite
+
+
 def _resize_flow(flow: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     cv2 = _cv2()
     width, height = size
@@ -115,7 +142,7 @@ def render_25d_pointcloud(
 
     points, colors = limit_points_for_render(points, colors, max_points)
     pts = points.astype(np.float32).copy()
-    pts[:, 1] *= -1.0
+    xy, finite = project_25d_points(pts, (width, height), frame_index)
     angle_y = np.deg2rad(20.0 + np.sin(frame_index * 0.03) * 5.0)
     angle_x = np.deg2rad(-18.0)
     ry = np.array(
@@ -127,17 +154,17 @@ def render_25d_pointcloud(
         dtype=np.float32,
     )
     rot = pts @ ry.T @ rx.T
-    finite = np.isfinite(rot).all(axis=1)
     rot = rot[finite]
     cols = colors[finite]
+    xy = xy[finite]
     if rot.size == 0:
         return canvas
     order = np.argsort(rot[:, 2])
     rot = rot[order]
     cols = cols[order]
-    scale = min(width, height) * 0.36
-    x = (rot[:, 0] * scale + width * 0.5).astype(np.int32)
-    y = (rot[:, 1] * scale + height * 0.52).astype(np.int32)
+    xy = xy[order]
+    x = xy[:, 0]
+    y = xy[:, 1]
     valid = (x >= 0) & (x < width) & (y >= 0) & (y < height)
     bgr = (np.clip(cols[valid][:, ::-1], 0, 1) * 255).astype(np.uint8)
     canvas[y[valid], x[valid]] = bgr
