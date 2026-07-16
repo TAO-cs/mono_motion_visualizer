@@ -119,7 +119,7 @@ Important options:
 - `pointcloud.max_render_points`: cap the number of pseudo-3D points drawn in the 2x2 panel.
 - `visualization.history_length`: number of frames in the speed plot.
 - `visualization.panel_width` / `visualization.panel_height`: fixed per-panel output size for the 2x2 view. The visual layout stays the same, but MP4 size and CPU cost stay bounded.
-- `visualization.depth_display_mode`: `texture` by default. Available modes are `heatmap`, `gray`, `texture`, and `overlay`. This changes only how depth is displayed; the underlying depth values remain Depth Anything V2 relative depth when `depth.backend` is `depth_anything_v2`.
+- `visualization.depth_display_mode`: `texture` by default. Available modes are `heatmap`, `gray`, `texture`, `overlay`, and `fusion`. `fusion` keeps static background cool/desaturated and adds warm color mainly where optical-flow speed is high. This changes only how depth is displayed; the underlying depth values remain Depth Anything V2 relative depth when `depth.backend` is `depth_anything_v2`.
 - `output.save_ply`: save sampled PLY point clouds.
 
 ## Realtime-Friendly 2x2 Output

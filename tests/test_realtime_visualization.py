@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 
 from src.config import AppConfig
-from src.visualization import limit_points_for_render, project_25d_points, resolve_panel_size
+from src.visualization import fusion_depth_motion_view, limit_points_for_render, project_25d_points, resolve_panel_size
 
 
 def test_visualization_config_defaults_keep_layout_but_cap_panel_width() -> None:
@@ -43,3 +43,17 @@ def test_project_25d_points_preserves_image_vertical_direction() -> None:
     bottom_xy, _ = project_25d_points(bottom_point, size=(640, 360), frame_index=0)
 
     assert top_xy[0, 1] < bottom_xy[0, 1]
+
+
+def test_fusion_depth_motion_view_keeps_static_cool_and_motion_warm() -> None:
+    depth = np.ones((1, 2), dtype=np.float32) * 0.6
+    frame = np.ones((1, 2, 3), dtype=np.uint8) * 120
+    speed = np.array([[0.0, 2.0]], dtype=np.float32)
+
+    view = fusion_depth_motion_view(depth, frame, speed, vmax=2.0)
+
+    static_bgr = view[0, 0]
+    moving_bgr = view[0, 1]
+    assert static_bgr[0] >= static_bgr[2]
+    assert moving_bgr[2] > moving_bgr[0]
+    assert moving_bgr[2] > static_bgr[2]

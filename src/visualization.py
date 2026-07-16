@@ -33,10 +33,63 @@ def colorize_depth(depth_norm: np.ndarray) -> np.ndarray:
     return cv2.applyColorMap(gray, cv2.COLORMAP_TURBO)
 
 
+def fusion_depth_motion_view(
+    depth_norm: np.ndarray,
+    frame_bgr: np.ndarray,
+    speed: np.ndarray,
+    vmax: float | None = None,
+) -> np.ndarray:
+    d = np.clip(np.nan_to_num(depth_norm.astype(np.float32), nan=0.0), 0.0, 1.0)
+    if frame_bgr.shape[:2] == d.shape:
+        frame_resized = frame_bgr
+    else:
+        cv2 = _cv2()
+        frame_resized = cv2.resize(frame_bgr, (d.shape[1], d.shape[0]), interpolation=cv2.INTER_AREA)
+    if speed.shape == d.shape:
+        speed_resized = speed.astype(np.float32)
+    else:
+        cv2 = _cv2()
+        speed_resized = cv2.resize(speed.astype(np.float32), (d.shape[1], d.shape[0]), interpolation=cv2.INTER_AREA)
+
+    finite_speed = speed_resized[np.isfinite(speed_resized)]
+    if vmax is None:
+        vmax = float(np.percentile(finite_speed, 95)) if finite_speed.size else 1.0
+    motion = np.clip(np.nan_to_num(speed_resized, nan=0.0) / max(float(vmax), 1e-6), 0.0, 1.0)
+    motion_alpha = np.clip((motion - 0.12) / 0.88, 0.0, 1.0) ** 0.75
+
+    b = frame_resized[..., 0].astype(np.float32)
+    g = frame_resized[..., 1].astype(np.float32)
+    r = frame_resized[..., 2].astype(np.float32)
+    gray = (0.114 * b + 0.587 * g + 0.299 * r) / 255.0
+    depth_light = np.clip(0.30 + 0.48 * d + 0.22 * gray, 0.0, 1.0)
+
+    cool = np.stack(
+        [
+            0.72 * depth_light + 0.08,
+            0.58 * depth_light + 0.06,
+            0.36 * depth_light + 0.04,
+        ],
+        axis=-1,
+    )
+    warm = np.stack(
+        [
+            0.18 * depth_light + 0.05,
+            0.46 * depth_light + 0.12,
+            0.95 * depth_light + 0.04,
+        ],
+        axis=-1,
+    )
+    fused = (1.0 - motion_alpha[..., None]) * cool + motion_alpha[..., None] * warm
+    texture = np.repeat(gray[..., None], 3, axis=-1)
+    fused = np.clip(0.86 * fused + 0.14 * texture, 0.0, 1.0)
+    return (fused * 255.0).astype(np.uint8)
+
+
 def render_depth_view(
     depth_norm: np.ndarray,
     frame_bgr: np.ndarray | None = None,
     mode: str = "texture",
+    speed: np.ndarray | None = None,
 ) -> np.ndarray:
     cv2 = _cv2()
     mode = mode.lower()
@@ -49,13 +102,17 @@ def render_depth_view(
     if frame_bgr is None:
         return colorize_depth(d)
     frame_resized = cv2.resize(frame_bgr, (d.shape[1], d.shape[0]), interpolation=cv2.INTER_AREA)
+    if mode == "fusion":
+        if speed is None:
+            speed = np.zeros_like(d, dtype=np.float32)
+        return fusion_depth_motion_view(d, frame_resized, speed)
     if mode == "overlay":
         return cv2.addWeighted(frame_resized, 0.42, colorize_depth(d), 0.58, 0)
     if mode == "texture":
         frame_gray = cv2.cvtColor(frame_resized, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
         textured = np.clip(0.68 * d + 0.32 * frame_gray, 0.0, 1.0)
         return colorize_depth(textured)
-    raise ValueError("depth_display_mode must be heatmap, gray, texture, or overlay.")
+    raise ValueError("depth_display_mode must be heatmap, gray, texture, overlay, or fusion.")
 
 
 def colorize_speed(speed: np.ndarray, vmax: float) -> np.ndarray:
@@ -265,7 +322,7 @@ def compose_4panel(
             f"valid: {motion_stats.valid_vector_ratio:.2%}",
         ],
     )
-    tr = render_depth_view(depth_panel, frame_panel, mode=depth_display_mode)
+    tr = render_depth_view(depth_panel, frame_panel, mode=depth_display_mode, speed=speed_panel)
     put_text(tr, ["Relative depth", "Non-metric"], (12, 24))
 
     vmax = max(float(motion_stats.p95_speed), 1.0)
