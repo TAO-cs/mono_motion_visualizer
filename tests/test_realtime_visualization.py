@@ -11,6 +11,7 @@ def test_visualization_config_defaults_keep_layout_but_cap_panel_width() -> None
 
     assert cfg.visualization.panel_width == 640
     assert cfg.visualization.panel_height is None
+    assert cfg.visualization.depth_display_mode == "texture"
     assert cfg.pointcloud.max_render_points == 20000
 
 

@@ -33,6 +33,31 @@ def colorize_depth(depth_norm: np.ndarray) -> np.ndarray:
     return cv2.applyColorMap(gray, cv2.COLORMAP_TURBO)
 
 
+def render_depth_view(
+    depth_norm: np.ndarray,
+    frame_bgr: np.ndarray | None = None,
+    mode: str = "texture",
+) -> np.ndarray:
+    cv2 = _cv2()
+    mode = mode.lower()
+    d = np.clip(np.nan_to_num(depth_norm.astype(np.float32), nan=0.0), 0.0, 1.0)
+    if mode == "heatmap":
+        return colorize_depth(d)
+    if mode == "gray":
+        gray = (d * 255).astype(np.uint8)
+        return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    if frame_bgr is None:
+        return colorize_depth(d)
+    frame_resized = cv2.resize(frame_bgr, (d.shape[1], d.shape[0]), interpolation=cv2.INTER_AREA)
+    if mode == "overlay":
+        return cv2.addWeighted(frame_resized, 0.42, colorize_depth(d), 0.58, 0)
+    if mode == "texture":
+        frame_gray = cv2.cvtColor(frame_resized, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
+        textured = np.clip(0.68 * d + 0.32 * frame_gray, 0.0, 1.0)
+        return colorize_depth(textured)
+    raise ValueError("depth_display_mode must be heatmap, gray, texture, or overlay.")
+
+
 def colorize_speed(speed: np.ndarray, vmax: float) -> np.ndarray:
     cv2 = _cv2()
     s = np.clip(speed / max(vmax, 1e-6), 0.0, 1.0)
@@ -214,6 +239,7 @@ def compose_4panel(
     history_median: deque[float],
     history_p90: deque[float],
     panel_size: tuple[int, int] | None = None,
+    depth_display_mode: str = "texture",
 ) -> np.ndarray:
     cv2 = _cv2()
     h, w = frame.shape[:2]
@@ -239,7 +265,7 @@ def compose_4panel(
             f"valid: {motion_stats.valid_vector_ratio:.2%}",
         ],
     )
-    tr = colorize_depth(depth_panel)
+    tr = render_depth_view(depth_panel, frame_panel, mode=depth_display_mode)
     put_text(tr, ["Relative depth", "Non-metric"], (12, 24))
 
     vmax = max(float(motion_stats.p95_speed), 1.0)

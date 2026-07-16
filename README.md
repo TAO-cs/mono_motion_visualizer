@@ -14,7 +14,7 @@ Do not interpret any output as real physical depth, meters, or m/s. The only spe
 Each run writes to `outputs/<run_id>/` or the directory passed by `--output-dir`:
 
 - `visualization_4panel.mp4`: 2x2 panel with source+flow, relative depth, 2D speed heatmap, and pseudo-3D view.
-- `depth_video.mp4`: relative depth heatmap.
+- `depth_video.mp4`: relative depth view. The default `texture` display mode blends Depth Anything V2 depth with image luminance texture for a more familiar visual style.
 - `flow_speed_video.mp4`: 2D speed heatmap.
 - `speed_timeseries.csv`: per-frame speed time series.
 - `frame_metrics.jsonl`: per-frame metrics with unit fields and `"metric_depth": false`.
@@ -119,6 +119,7 @@ Important options:
 - `pointcloud.max_render_points`: cap the number of pseudo-3D points drawn in the 2x2 panel.
 - `visualization.history_length`: number of frames in the speed plot.
 - `visualization.panel_width` / `visualization.panel_height`: fixed per-panel output size for the 2x2 view. The visual layout stays the same, but MP4 size and CPU cost stay bounded.
+- `visualization.depth_display_mode`: `texture` by default. Available modes are `heatmap`, `gray`, `texture`, and `overlay`. This changes only how depth is displayed; the underlying depth values remain Depth Anything V2 relative depth when `depth.backend` is `depth_anything_v2`.
 - `output.save_ply`: save sampled PLY point clouds.
 
 ## Realtime-Friendly 2x2 Output
@@ -140,6 +141,7 @@ python -m src.main \
   --width 640 \
   --panel-width 640 \
   --depth-interval 6 \
+  --depth-display-mode texture \
   --point-step 8 \
   --max-cloud-points 20000 \
   --no-save-ply \

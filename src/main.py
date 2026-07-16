@@ -18,7 +18,7 @@ from .motion3d import Motion2DStats, Relative3DMotionStats, compute_2d_motion_st
 from .pointcloud import CameraModel, build_point_cloud
 from .utils import RollingFPS, import_optional, make_run_id, resolve_processing_size, setup_logging
 from .video_source import VideoSource, resize_frame
-from .visualization import Open3DViewer, colorize_depth, colorize_speed, compose_4panel, render_25d_pointcloud, resolve_panel_size
+from .visualization import Open3DViewer, colorize_speed, compose_4panel, render_25d_pointcloud, render_depth_view, resolve_panel_size
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -37,6 +37,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--arrow-step", type=int)
     parser.add_argument("--panel-width", type=int)
     parser.add_argument("--panel-height", type=int)
+    parser.add_argument("--depth-display-mode", choices=["heatmap", "gray", "texture", "overlay"])
     parser.add_argument("--max-cloud-points", type=int)
     parser.add_argument("--focal-scale", type=float)
     parser.add_argument("--invert-depth", action="store_true")
@@ -77,6 +78,8 @@ def apply_args(config: AppConfig, args: argparse.Namespace) -> AppConfig:
         config.visualization.panel_width = max(2, args.panel_width)
     if args.panel_height is not None:
         config.visualization.panel_height = max(2, args.panel_height)
+    if args.depth_display_mode is not None:
+        config.visualization.depth_display_mode = args.depth_display_mode
     if args.max_cloud_points is not None:
         config.pointcloud.max_render_points = max(0, args.max_cloud_points)
     if args.focal_scale is not None:
@@ -294,8 +297,13 @@ def run(config: AppConfig) -> int:
                 history_median,
                 history_p90,
                 panel_size=panel_size,
+                depth_display_mode=config.visualization.depth_display_mode,
             )
-            depth_video_frame = colorize_depth(np.clip(stable_depth, 0.0, 1.0))
+            depth_video_frame = render_depth_view(
+                np.clip(stable_depth, 0.0, 1.0),
+                curr_frame,
+                mode=config.visualization.depth_display_mode,
+            )
             speed_video_frame = colorize_speed(speed, max(motion_stats.p95_speed, 1.0))
 
             if panel_writer is None:

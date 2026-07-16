@@ -58,6 +58,7 @@ class VisualizationConfig:
     open3d: bool = False
     panel_width: int | None = 640
     panel_height: int | None = None
+    depth_display_mode: str = "texture"
 
 
 @dataclass

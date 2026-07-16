@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 .vscode/
 outputs/
+external/Depth-Anything-V2/
 *.log
 
 # Large model weights and generated point clouds/videos.
