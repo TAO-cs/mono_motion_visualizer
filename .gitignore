@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.vscode/
+outputs/
+*.log
+
+# Large model weights and generated point clouds/videos.
+checkpoints/*.pth
+*.mp4
+*.ply

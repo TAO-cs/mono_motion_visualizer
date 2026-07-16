@@ -1,0 +1,47 @@
+input:
+  source: demo.mp4
+  # null means adaptive: use the actual input frame size.
+  # Set one dimension to preserve aspect ratio, or both to force resizing.
+  width: null
+  height: null
+  fallback_fps: 25
+  reconnect_seconds: 3
+
+depth:
+  backend: depth_anything_v2
+  encoder: vits
+  checkpoint: checkpoints/depth_anything_v2_vits.pth
+  input_size: 384
+  interval: 3
+  invert: false
+  current_weight: 0.35
+  percentile_low: 5
+  percentile_high: 95
+
+flow:
+  backend: auto
+  dis_preset: medium
+  min_motion_threshold: 0.2
+  max_motion_threshold: 100.0
+
+pointcloud:
+  point_step: 4
+  focal_scale: 0.9
+  depth_near: 0.5
+  depth_far: 5.0
+  color_mode: rgb
+  save_interval: 30
+
+visualization:
+  arrow_step: 24
+  history_length: 300
+  show_window: true
+  open3d: false
+
+output:
+  save_ply: false
+  max_frames: null
+  output_dir: outputs
+
+device: auto
+roi: null
